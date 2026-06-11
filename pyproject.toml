@@ -1,0 +1,15 @@
+[tool.mypy]
+python_version = "3.12"
+strict = true
+explicit_package_bases = true
+files = ["app_types.py", "tools.py", "agent.py", "app.py", "test_tools.py", "utils/data_loader.py"]
+exclude = ['\.venv']
+
+[tool.pyright]
+# Treat the project root as a source root so root-level modules like
+# `app_types` resolve from subpackages such as `utils/`.
+include = ["app_types.py", "tools.py", "agent.py", "app.py", "test_tools.py", "utils"]
+exclude = [".venv"]
+extraPaths = ["."]
+typeCheckingMode = "strict"
+pythonVersion = "3.12"

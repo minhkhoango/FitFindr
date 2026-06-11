@@ -9,8 +9,20 @@ __pycache__/
 venv/
 env/
 
+
 # Jupyter
 .ipynb_checkpoints/
 
 # macOS
 .DS_Store
+
+# My own
+.claude/
+CLAUDE.md
+Codepath_instruction.txt
+Codepath_grading.txt
+*.png
+
+# Cache
+.mypy_cache/
+.pytest_cache/

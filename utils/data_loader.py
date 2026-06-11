@@ -6,13 +6,48 @@ the files each time.
 
 import json
 import os
-from typing import Optional
+from typing import cast
+
+from app_types import Listing, Wardrobe
 
 # Resolve the path to the data directory relative to this file
 _DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 
 
-def load_listings() -> list[dict]:
+class DataUnavailable(Exception):
+    """
+    Raised when a required data file is missing, unreadable, or malformed.
+
+    This is deliberately distinct from a "no results" outcome: it signals a
+    setup/deploy problem (the dataset itself is gone or corrupt), not a query
+    that happened to match nothing. Callers convert it into an honest user
+    message instead of telling the user to reword their search.
+    """
+
+    def __init__(self, what: str, path: str, reason: str) -> None:
+        super().__init__(f"{what} data unavailable ({reason}): {path}")
+        self.what = what            # "listings" or "wardrobe"
+        self.path = path            # absolute path we tried to read
+        self.reason = reason        # short human cause, e.g. "file not found"
+
+
+def _read_json(path: str, what: str) -> object:
+    """
+    Read and parse a JSON data file, converting low-level IO/parse failures into
+    a single DataUnavailable signal. Used by every loader below so the missing/
+    corrupt-file failure mode is uniform across listings and wardrobe.
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        raise DataUnavailable(what, os.path.abspath(path), "file not found")
+    except (OSError, ValueError) as exc:
+        # OSError → unreadable (perms, dir); ValueError → JSONDecodeError (corrupt)
+        raise DataUnavailable(what, os.path.abspath(path), f"could not parse ({exc})")
+
+
+def load_listings() -> list[Listing]:
     """
     Load all mock listings from the dataset.
 
@@ -31,11 +66,10 @@ def load_listings() -> list[dict]:
         - platform (str): depop, thredUp, or poshmark
     """
     path = os.path.join(_DATA_DIR, "listings.json")
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    return cast(list[Listing], _read_json(path, "listings"))
 
 
-def load_wardrobe_schema() -> dict:
+def load_wardrobe_schema() -> dict[str, object]:
     """
     Load the wardrobe schema, including the example wardrobe and empty template.
 
@@ -46,11 +80,10 @@ def load_wardrobe_schema() -> dict:
         - empty_wardrobe: a starting template for a new user
     """
     path = os.path.join(_DATA_DIR, "wardrobe_schema.json")
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    return cast(dict[str, object], _read_json(path, "wardrobe"))
 
 
-def get_example_wardrobe() -> dict:
+def get_example_wardrobe() -> Wardrobe:
     """
     Convenience function — returns just the example wardrobe items list.
 
@@ -58,10 +91,14 @@ def get_example_wardrobe() -> dict:
         A wardrobe dict with an 'items' key containing a list of wardrobe items.
     """
     schema = load_wardrobe_schema()
-    return schema["example_wardrobe"]
+    if "example_wardrobe" not in schema:
+        raise DataUnavailable(
+            "wardrobe", "wardrobe_schema.json", "missing 'example_wardrobe' key"
+        )
+    return cast(Wardrobe, schema["example_wardrobe"])
 
 
-def get_empty_wardrobe() -> dict:
+def get_empty_wardrobe() -> Wardrobe:
     """
     Convenience function — returns an empty wardrobe template.
 
@@ -69,7 +106,11 @@ def get_empty_wardrobe() -> dict:
         A wardrobe dict with an empty 'items' list.
     """
     schema = load_wardrobe_schema()
-    return schema["empty_wardrobe"]
+    if "empty_wardrobe" not in schema:
+        raise DataUnavailable(
+            "wardrobe", "wardrobe_schema.json", "missing 'empty_wardrobe' key"
+        )
+    return cast(Wardrobe, schema["empty_wardrobe"])
 
 
 # --- Quick sanity check ---
